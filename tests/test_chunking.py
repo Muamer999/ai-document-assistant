@@ -1,9 +1,11 @@
 import re
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from document_assistant.ingestion.chunking import (
+    chunk_document,
     chunk_pdf_pages,
     chunk_txt,
     make_text_chunk,
@@ -111,13 +113,13 @@ def test_chunk_pdf_pages_preserves_page_boundaries() -> None:
     ]
 
 
+def get_word_offsets(text: str) -> list[tuple[int, int]]:
+    return [match.span() for match in re.finditer(r"\S+", text)]
+
+
 def test_chunk_pdf_pages_from_fixture() -> None:
     pdf_path = Path(__file__).parent / "fixtures" / "sample_document.pdf"
     pages = extract_pdf(pdf_path.read_bytes())
-
-    def get_word_offsets(text: str) -> list[tuple[int, int]]:
-        return [match.span() for match in re.finditer(r"\S+", text)]
-
     chunks = chunk_pdf_pages(pdf_path.name, pages, get_word_offsets, 2, 1)
 
     assert [(chunk.page_number, chunk.text) for chunk in chunks] == [
@@ -127,3 +129,23 @@ def test_chunk_pdf_pages_from_fixture() -> None:
         (3, "page content."),
     ]
     assert all(chunk.filename == pdf_path.name for chunk in chunks)
+
+
+def test_chunk_document_uses_offsets_for_txt_and_each_pdf_page() -> None:
+    pages = [
+        ExtractedPage(page_number=1, text="Red fox"),
+        ExtractedPage(page_number=2, text=""),
+        ExtractedPage(page_number=3, text="Blue jay"),
+    ]
+    with patch(
+        "document_assistant.ingestion.chunking.load_e5_offset_provider",
+        return_value=get_word_offsets,
+    ):
+        txt = chunk_document("demo.txt", "Red fox", chunk_size=1, overlap=0)
+        pdf = chunk_document("demo.pdf", pages)
+
+    assert [chunk.text for chunk in txt] == ["Red", "fox"]
+    assert [(chunk.page_number, chunk.text) for chunk in pdf] == [
+        (1, "Red fox"),
+        (3, "Blue jay"),
+    ]

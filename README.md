@@ -5,8 +5,9 @@ retrieval-augmented generation (RAG).
 
 ## Project status
 
-Work in progress. TXT and PDF extraction, automated tests and CI are
-implemented. Retrieval and answer generation are planned.
+The API extracts text from TXT and PDF files. The Python modules also support
+source-aware chunking and local embeddings. Persistent retrieval and answer
+generation are planned.
 
 ### Implemented
 
@@ -20,11 +21,11 @@ implemented. Retrieval and answer generation are planned.
 - PDF text extraction with preserved page numbers
 - Validation for unreadable, encrypted and textless PDFs
 - Configurable PDF page limit
+- Overlapping chunks with character offsets and original PDF page numbers
+- Local multilingual E5 embeddings and a semantic similarity example
 
 ### Planned
 
-- PDF upload support
-- Text chunking and local embeddings
 - Semantic retrieval with ChromaDB
 - LLM-generated answers with source references
 - Web interface and Docker Compose setup
@@ -52,6 +53,25 @@ py -3.13 -m uv run --locked uvicorn document_assistant.main:app --reload
 - API documentation: http://127.0.0.1:8000/docs
 
 Stop the development server with Ctrl+C.
+
+### Compare local embeddings
+
+Run the example from the repository root to compare a German question with
+two fictional English passages.
+
+```powershell
+py -3.13 -m uv run --locked --extra embeddings python examples/semantic_similarity.py
+```
+
+The first run downloads the optional dependencies and the
+[`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small)
+model. Inference runs locally on the CPU. The example prints the cosine
+similarity of each passage to the question. Higher scores indicate a closer match.
+
+`chunk_document` accepts extracted TXT text or a list of PDF pages. It defaults
+to 350 tokens per chunk with 50 tokens of overlap. PDF chunks stay on one page.
+The embedding step checks the complete input, including the E5 prefix and
+special tokens, against the model's 512-token limit.
 
 ### Run tests
 
@@ -105,7 +125,7 @@ Its character count includes those separators.
 | 415 | Unsupported file extension |
 | 422 | Missing file, invalid content or PDF page limit exceeded |
 
-Files are currently processed for extraction only.
+The upload endpoint processes files for extraction only.
 Persistent document storage and indexing are planned.
 
 A synthetic test PDF is included at
@@ -125,9 +145,6 @@ Individual blank pages are preserved. Documents without extractable
 text, encrypted PDFs and documents exceeding the page limit are rejected.
 
 The page limit is defined by `MAX_PDF_PAGES`, currently set to 50.
-
-The HTTP upload endpoint currently accepts TXT files.
-PDF upload integration is the next development step.
 
 A synthetic three-page PDF in `tests/fixtures/sample_document.pdf`
 provides known text on pages 1 and 3, with a blank page in between.

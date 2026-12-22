@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from document_assistant.ingestion.models import ExtractedPage
+from document_assistant.ingestion.tokenization import load_e5_offset_provider
 
 
 @dataclass(frozen=True)
@@ -97,3 +98,18 @@ def chunk_pdf_pages(
             chunks.append(replace(chunk, page_number=page.page_number))
 
     return chunks
+
+
+def chunk_document(
+    filename: str,
+    source: str | list[ExtractedPage],
+    *,
+    chunk_size: int = 350,
+    overlap: int = 50,
+) -> list[TextChunk]:
+    """Chunk extracted TXT text or PDF pages using the E5 tokenizer."""
+    get_offsets = load_e5_offset_provider()
+    if isinstance(source, str):
+        return chunk_txt(filename, source, get_offsets(source), chunk_size, overlap)
+
+    return chunk_pdf_pages(filename, source, get_offsets, chunk_size, overlap)
