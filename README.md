@@ -5,9 +5,9 @@ retrieval-augmented generation (RAG).
 
 ## Project status
 
-The API extracts text from TXT and PDF files. The Python modules also support
-source-aware chunking, local embeddings and in-memory semantic search.
-Persistent retrieval and answer generation are planned.
+The API extracts text from TXT and PDF files, indexes passages in a local
+Chroma database and returns matching passages with sources. Answer generation
+is planned.
 
 ### Implemented
 
@@ -23,10 +23,12 @@ Persistent retrieval and answer generation are planned.
 - Configurable PDF page limit
 - Overlapping chunks with character offsets and original PDF page numbers
 - Local multilingual E5 embeddings and in-memory top-K search with sources
+- Local Chroma index for storing and querying chunks across process restarts
+- API endpoints for indexing uploaded documents and searching across them
 
 ### Planned
 
-- Semantic retrieval with ChromaDB
+- List, select and delete indexed documents
 - LLM-generated answers with source references
 - Web interface and Docker Compose setup
 
@@ -45,14 +47,48 @@ py -3.13 -m uv sync --locked
 
 ### Run the application
 
+Start from the repository root with the optional embedding dependencies
+to enable all endpoints. The first use of E5 requires a model download.
+
 ```powershell
-py -3.13 -m uv run --locked uvicorn document_assistant.main:app --reload
+py -3.13 -m uv run --locked --extra embeddings uvicorn document_assistant.main:app --reload
 ```
 
 - Health endpoint: http://127.0.0.1:8000/health
 - API documentation: http://127.0.0.1:8000/docs
 
 Stop the development server with Ctrl+C.
+
+### Index and search a document
+
+1. Open http://127.0.0.1:8000/docs and expand `POST /documents/index`.
+2. Click **Try it out**, choose `examples/harbor.txt` as `file` and click
+   **Execute**. Expect HTTP 201 and `{"filename":"harbor.txt","chunk_count":1}`.
+3. Expand `POST /documents/search`, click **Try it out** and execute this JSON
+   request.
+
+```json
+{
+  "question": "Wann öffnet das Hafenbüro?",
+  "k": 1,
+  "min_score": 0.70
+}
+```
+
+The top hit should contain the original English sentence, the filename,
+character offsets and a similarity score. PDF hits also include the original
+page number and use offsets within that page. Search covers all indexed files.
+The default `k` is 3. By default there is no minimum score. An empty list means
+no passages matched. Similarity alone does not guarantee an answer.
+
+The API stores text excerpts, source metadata and vectors in
+`.chroma/documents/`, separate from the command-line demo. Use one local
+server process. Indexing is synchronous and searches may wait for an upload
+to finish. A repeated filename returns HTTP 409 and preserves the existing
+passages. Use a distinct filename for another document.
+
+For extraction alone, omit `--extra embeddings`. If Sentence Transformers
+is missing, indexing and search return HTTP 503.
 
 ### Run the semantic search example
 
@@ -79,6 +115,23 @@ passage can rank first for both, even though it only gives the opening time.
 to 350 tokens per chunk with 50 tokens of overlap. PDF chunks stay on one page.
 The embedding step checks the complete input, including the E5 prefix and
 special tokens, against the model's 512-token limit.
+
+### Save and reopen a local Chroma index
+
+Run these commands from the repository root in separate Python processes.
+The first embeds the three fictional passages and stores them under
+`.chroma/demo/`. The second embeds only the question and searches the saved index.
+
+```powershell
+py -3.13 -m uv run --locked --extra embeddings python -X utf8 examples/chroma_search.py --index
+py -3.13 -m uv run --locked --extra embeddings python -X utf8 examples/chroma_search.py --question "Wann öffnet das Hafenbüro?" --min-score 0.70
+```
+
+The top result should be `harbor.txt[0:32]`. Chroma returns cosine distance,
+so the search uses `1 - distance` as the similarity score. Each record stores
+the original text, filename, character range and optional PDF page number.
+The demo identifies a range by filename, page and offsets. Repeating the
+same import updates those records. Replacing entire files is a separate step.
 
 ### Run tests
 
@@ -132,8 +185,8 @@ Its character count includes those separators.
 | 415 | Unsupported file extension |
 | 422 | Missing file, invalid content or PDF page limit exceeded |
 
-The upload endpoint processes files for extraction only.
-Persistent document storage and indexing are planned.
+`POST /documents/extract` leaves the search index unchanged.
+Use `POST /documents/index` to persist passages for search.
 
 A synthetic test PDF is included at
 `tests/fixtures/sample_document.pdf`.
