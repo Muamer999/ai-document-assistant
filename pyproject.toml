@@ -5,6 +5,7 @@ description = "A document question-answering application powered by RAG."
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "chromadb>=1.5.9",
     "fastapi[standard]",
     "pypdf>=7.1.0",
     "tokenizers==0.22.2",

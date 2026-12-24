@@ -12,6 +12,13 @@ class SearchHit:
     score: float
 
 
+def validate_search_options(k: int, min_score: float | None) -> None:
+    if k < 1:
+        raise ValueError("k must be positive.")
+    if min_score is not None and not -1.0 <= min_score <= 1.0:
+        raise ValueError("min_score must be between -1 and 1.")
+
+
 def search_top_k(
     query_vector: list[float],
     chunks: list[TextChunk],
@@ -21,10 +28,7 @@ def search_top_k(
     min_score: float | None = None,
 ) -> list[SearchHit]:
     """Rank normalized vectors by cosine similarity, keeping scores >= min_score."""
-    if k < 1:
-        raise ValueError("k must be positive.")
-    if min_score is not None and not -1.0 <= min_score <= 1.0:
-        raise ValueError("min_score must be between -1 and 1.")
+    validate_search_options(k, min_score)
 
     hits = []
     for chunk, vector in zip(chunks, chunk_vectors, strict=True):
