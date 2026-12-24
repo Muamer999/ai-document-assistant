@@ -6,8 +6,8 @@ retrieval-augmented generation (RAG).
 ## Project status
 
 The API extracts text from TXT and PDF files. The Python modules also support
-source-aware chunking and local embeddings. Persistent retrieval and answer
-generation are planned.
+source-aware chunking, local embeddings and in-memory semantic search.
+Persistent retrieval and answer generation are planned.
 
 ### Implemented
 
@@ -22,7 +22,7 @@ generation are planned.
 - Validation for unreadable, encrypted and textless PDFs
 - Configurable PDF page limit
 - Overlapping chunks with character offsets and original PDF page numbers
-- Local multilingual E5 embeddings and a semantic similarity example
+- Local multilingual E5 embeddings and in-memory top-K search with sources
 
 ### Planned
 
@@ -54,19 +54,26 @@ py -3.13 -m uv run --locked uvicorn document_assistant.main:app --reload
 
 Stop the development server with Ctrl+C.
 
-### Compare local embeddings
+### Run the semantic search example
 
-Run the example from the repository root to compare a German question with
-two fictional English passages.
+Run the example from the repository root. It embeds three fictional English
+passages once, then searches them with four German questions.
 
 ```powershell
-py -3.13 -m uv run --locked --extra embeddings python examples/semantic_similarity.py
+py -3.13 -m uv run --locked --extra embeddings python -X utf8 examples/semantic_similarity.py --min-score 0.70
 ```
 
 The first run downloads the optional dependencies and the
 [`intfloat/multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small)
-model. Inference runs locally on the CPU. The example prints the cosine
-similarity of each passage to the question. Higher scores indicate a closer match.
+model. Inference runs locally on the CPU. For each question, the example
+prints up to two passages ranked by cosine similarity. Omit `--min-score`
+to include all scores before ranking. The example threshold of 0.70
+keeps scores at or above 0.70 and can yield an empty result.
+Each result includes its filename, character range and original text.
+The range includes the start position and excludes the end position.
+
+Try comparing the opening and closing time questions. The same harbor
+passage can rank first for both, even though it only gives the opening time.
 
 `chunk_document` accepts extracted TXT text or a list of PDF pages. It defaults
 to 350 tokens per chunk with 50 tokens of overlap. PDF chunks stay on one page.
